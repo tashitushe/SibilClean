@@ -11,6 +11,7 @@ struct SibilCleanApp: App {
         .commands {
             CommandGroup(replacing: .appInfo) {
                 Button("About SibilClean") { showAboutPanel() }
+                Button("Support Me") { openSupportLink() }
             }
         }
     }
@@ -28,5 +29,11 @@ struct SibilCleanApp: App {
             .applicationIcon: NSApplication.shared.applicationIconImage as Any,
             .credits: credits,
         ])
+    }
+
+    private func openSupportLink() {
+        if let url = URL(string: "https://buymeacoffee.com/farnoud") {
+            NSWorkspace.shared.open(url)
+        }
     }
 }
