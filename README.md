@@ -7,7 +7,7 @@ A native, local-first macOS maintenance utility with a light/dark SwiftUI dashbo
 - Scans are local and read-only; the application does not run the upstream installer, updater, sudo helper, or shell cleaner.
 - Review the exact files before cleanup. Selected, revalidated items are moved to the macOS Trash, not permanently erased. Trash space is not reclaimed until emptied separately.
 - Project roots, credentials, Keychains, archives, provisioning profiles, backup disks and sensitive application data are excluded. No administrator access is requested by the cleanup engine.
-- An update check opens the official [SibilClean releases page](https://github.com/tashitushe/SibilClean/releases/latest). There is no background updater.
+- Check for Updates performs an explicit, in-app version check against the official [SibilClean GitHub releases](https://github.com/tashitushe/SibilClean/releases/latest). The app downloads only verified releases from this repository and confirms asset size and SHA-256. Ad-hoc ZIP builds are revealed in Finder; only a properly signed/notarized, validated installer package may be opened in macOS Installer. There is no background updater or silent replacement.
 
 ## Requirements
 

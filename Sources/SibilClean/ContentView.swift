@@ -34,6 +34,7 @@ private struct CleanupRecord: Codable, Identifiable {
 }
 
 struct ContentView: View {
+    @Binding var showUpdate: Bool
     @AppStorage("sibilclean.appearance") private var appearance = AppearanceChoice.system.rawValue
     @AppStorage("sibilclean.history") private var historyData = Data()
     @State private var page: Page = .overview
@@ -117,6 +118,7 @@ struct ContentView: View {
         }
         .sheet(isPresented: $showReview) { reviewSheet }
         .sheet(isPresented: $showAppReview) { appReviewSheet }
+        .sheet(isPresented: $showUpdate) { UpdateSheet() }
     }
 
     private var sidebar: some View {
@@ -677,10 +679,10 @@ struct ContentView: View {
                 HStack {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Updates").font(.system(size: 16, weight: .semibold)).foregroundStyle(Theme.textPrimary)
-                        Text("Open official releases on GitHub.").font(.system(size: 12)).foregroundStyle(Theme.textMuted)
+                        Text("Check the latest release and download verified updates.").font(.system(size: 12)).foregroundStyle(Theme.textMuted)
                     }
                     Spacer()
-                    Link(destination: URL(string: "https://github.com/tashitushe/SibilClean/releases/latest")!) { Label("Check for Updates", systemImage: "arrow.up.right.square") }.buttonStyle(CleanButtonStyle(prominent: false))
+                    Button { showUpdate = true } label: { Label("Check for Updates", systemImage: "arrow.triangle.2.circlepath") }.buttonStyle(CleanButtonStyle(prominent: false))
                 }
             }
             protectionBar
