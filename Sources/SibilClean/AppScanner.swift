@@ -28,7 +28,7 @@ enum AppScanner {
             ) else { continue }
 
             for entry in entries where entry.pathExtension == "app" {
-                guard !seenPaths.contains(entry.path) else { continue }
+                guard !seenPaths.contains(entry.path), entry.resolvingSymlinksInPath().path == entry.path else { continue }
                 seenPaths.insert(entry.path)
 
                 let infoPlistURL = entry.appendingPathComponent("Contents/Info.plist")
@@ -47,7 +47,8 @@ enum AppScanner {
                 results.append(ScannedApp(
                     name: displayName,
                     bundleID: bundleID,
-                    path: entry
+                    path: entry,
+                    identity: CleanerEngine.appIdentity(entry)
                 ))
             }
         }
@@ -57,55 +58,7 @@ enum AppScanner {
 
     /// Finds files/folders left behind in the user's Library for a given app.
     static func findLeftovers(bundleID: String?, name: String) -> [LeftoverItem] {
-        guard let bundleID else { return [] }
-
-        var candidates: [URL] = []
-        let lib = homeLibrary
-
-        func add(_ relative: String) {
-            candidates.append(lib.appendingPathComponent(relative))
-        }
-
-        add("Application Support/\(bundleID)")
-        add("Application Support/\(name)")
-        add("Caches/\(bundleID)")
-        add("Preferences/\(bundleID).plist")
-        add("Logs/\(name)")
-        add("Saved Application State/\(bundleID).savedState")
-        add("HTTPStorages/\(bundleID)")
-        add("WebKit/\(bundleID)")
-        add("Containers/\(bundleID)")
-        add("Cookies/\(bundleID).binarycookies")
-
-        var found: [LeftoverItem] = []
-        var seen = Set<String>()
-
-        for url in candidates {
-            guard fm.fileExists(atPath: url.path), !seen.contains(url.path) else { continue }
-            seen.insert(url.path)
-            let size = fm.isDirectoryPath(url) ? directorySize(at: url) : fileSize(at: url)
-            found.append(LeftoverItem(url: url, size: size))
-        }
-
-        // LaunchAgents whose plist references this bundle ID.
-        if let agentsEntries = try? fm.contentsOfDirectory(
-            at: lib.appendingPathComponent("LaunchAgents"),
-            includingPropertiesForKeys: nil
-        ) {
-            for plistURL in agentsEntries where plistURL.pathExtension == "plist" {
-                guard !seen.contains(plistURL.path) else { continue }
-                if let dict = NSDictionary(contentsOf: plistURL) as? [String: Any] {
-                    let label = dict["Label"] as? String ?? ""
-                    let program = (dict["Program"] as? String) ?? ((dict["ProgramArguments"] as? [String])?.first ?? "")
-                    if label.contains(bundleID) || program.contains(bundleID) {
-                        seen.insert(plistURL.path)
-                        found.append(LeftoverItem(url: plistURL, size: fileSize(at: plistURL)))
-                    }
-                }
-            }
-        }
-
-        return found
+        return CleanerEngine.validatedLeftovers(bundleID: bundleID)
     }
 
     // MARK: - Size helpers

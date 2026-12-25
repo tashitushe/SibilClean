@@ -5,11 +5,13 @@ struct LeftoverItem: Identifiable, Hashable, Sendable {
     let id: String
     let url: URL
     var size: Int64
+    let identity: String?
 
-    init(url: URL, size: Int64) {
+    init(url: URL, size: Int64, identity: String? = nil) {
         self.id = url.path
         self.url = url
         self.size = size
+        self.identity = identity
     }
 }
 
@@ -19,6 +21,14 @@ struct ScannedApp: Sendable {
     let name: String
     let bundleID: String?
     let path: URL
+    let identity: String?
+
+    init(name: String, bundleID: String?, path: URL, identity: String? = nil) {
+        self.name = name
+        self.bundleID = bundleID
+        self.path = path
+        self.identity = identity
+    }
 }
 
 @Observable

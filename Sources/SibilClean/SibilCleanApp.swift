@@ -6,12 +6,18 @@ struct SibilCleanApp: App {
         WindowGroup {
             ContentView()
         }
-        .windowResizability(.contentSize)
+        .defaultSize(width: 1080, height: 740)
+        .windowResizability(.contentMinSize)
         .windowStyle(.hiddenTitleBar)
         .commands {
             CommandGroup(replacing: .appInfo) {
                 Button("About SibilClean") { showAboutPanel() }
                 Button("Support Me") { openSupportLink() }
+                Button("Check for Updates…") {
+                    if let url = URL(string: "https://github.com/tashitushe/SibilClean/releases/latest") {
+                        NSWorkspace.shared.open(url)
+                    }
+                }
             }
         }
     }

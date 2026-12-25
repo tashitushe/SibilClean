@@ -1,26 +1,28 @@
 # SibilClean
 
-A lightweight native macOS app to find and remove leftover files from uninstalled or unwanted apps — caches, preferences, logs, and other data left behind in `~/Library`.
+A native, local-first macOS maintenance utility with a light/dark SwiftUI dashboard and a confined cleanup engine adapted from [Mole V1.78.0](https://github.com/tw93/Mole/releases/tag/V1.78.0).
 
-## Features
+## Security and privacy
 
-- Scans `/Applications` and `~/Applications` for installed apps
-- Finds related leftover files by bundle identifier (Application Support, Caches, Preferences, Logs, Saved Application State, Containers, LaunchAgents, etc.)
-- Select one or more apps and remove them — along with their leftovers — to the Trash
-- Native SwiftUI interface with Liquid Glass design
+- Scans are local and read-only; the application does not run the upstream installer, updater, sudo helper, or shell cleaner.
+- Review the exact files before cleanup. Selected, revalidated items are moved to the macOS Trash, not permanently erased. Trash space is not reclaimed until emptied separately.
+- Project roots, credentials, Keychains, archives, provisioning profiles, backup disks and sensitive application data are excluded. No administrator access is requested by the cleanup engine.
+- An update check opens the official [SibilClean releases page](https://github.com/tashitushe/SibilClean/releases/latest). There is no background updater.
 
 ## Requirements
 
 - macOS 26 (Tahoe) or later
-- Xcode 26+
+- Xcode 26+ / Swift 6.2+ for building
 
-## Build & Run
+## Build
 
-```bash
-./Scripts/make_app.sh debug
+```sh
+./Scripts/make_app.sh release
 open build/SibilClean.app
 ```
 
-## License
+The app bundle is assembled locally. Release archives without a Developer ID certificate are **not notarized**; do not disable macOS security protections to install an untrusted build. Verify release checksums and build from this published source when needed.
 
-MIT
+## Licensing
+
+The new combined/derived work is GPL-3.0; see [LICENSE](LICENSE). Original SibilClean MIT notices are preserved in [LICENSE-MIT-ORIGINAL](LICENSE-MIT-ORIGINAL). The exact upstream Mole source is included under [Vendor/Mole](Vendor/Mole), with its license and trademark policy intact. See [integration notes](Vendor/MOLE_INTEGRATION.md). SibilClean is independent and not affiliated with or endorsed by Mole.
