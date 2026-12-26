@@ -1,12 +1,7 @@
 # Mole integration, V1.78.0
 
-Original unmodified source from https://github.com/tw93/Mole/tree/V1.78.0
-(tag commit 4dd5c5a), preserved in Mole/. The upstream GPL-3.0 license and
-trademark notice are retained. The Swift backend adapts selected cleanup path,
-validation and Trash concepts; it is not the complete or unmodified Mole CLI.
-No upstream shell installer, sudo helper, permanent-delete API, update command
-or network service is invoked. Only explicitly reviewed user-owned items from a
-small allowlist can move to Trash. Root, broad directory scans, user data,
-archives, source projects, backups and linked or cross-volume files are excluded.
-The original MIT notice at the project root remains applicable to preexisting
-MIT portions; the distributed combined work is subject to GPL-3.0 obligations.
+The exact upstream GPL-3.0 source (tag commit 4dd5c5a) is preserved in `Mole/` for source provenance and attribution. SibilClean does not invoke that launcher or package its installer/update/telemetry, sudo or destructive shell paths. `Resources/MoleOffline` includes only extracted read-only Mole functions: health metrics and task catalog, purge target catalog, installer classifier and universal Mach-O parser. Bash here-documents were adapted to equivalent pipe/printf output; ZIP classification is explicitly disabled to avoid archive/cloud materialization. A fixed process-exec allowlist, deny-network, deny-Mach-message lookup and deny-write policy (private scratch only) applies in each script invocation. No fallback on sandbox failure.
+
+The native GUI retains reviewed user-owned cache/log cleanup and app uninstall (Trash only). It adds explicit project artifact selection, with conservative manifest-specific rules, protected source names, Git-tracked artifact refusal and revalidation, and local installer identification. Folder analysis and device metrics are native, not the upstream Go TUI; upstream Go dependencies are not shipped. Optimization adds explicit selected user-level cache/icon/saved-state/corrupt-plist repair, reversible Finder preferences and legacy-security override changes, local fixed startup disk verification and directory-cache flush and diagnostic login/LaunchAgent audit. Fixed system command execution is separately confirmed and sandbox-confined, no sudo or password collection, no DNS lookup or mDNSResponder signal. Slim inventories eligible Intel slices across the entire app bundle and will only save a *new* copy of a validated user-owned Developer ID bundle if its original valid signature and Team ID remain intact; internal framework links are preserved and escaping links refused. It will not weaken Gatekeeper or replace originals. Advanced root/admin and private active OS database mutations, broad permanent deletion and package manager integration remain intentionally absent. No iCloud/remote volumes are requested. Existing SibilClean updater remains explicit and restricted to the owner's GitHub release.
+
+The GPL-3.0 license and trademark policy are preserved, as is the original MIT attribution.

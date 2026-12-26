@@ -14,6 +14,7 @@ cp Resources/Info.plist "$APP/Contents/Info.plist"
 cp Resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
 cp LICENSE "$APP/Contents/Resources/LICENSE.txt"
 cp LICENSE-MIT-ORIGINAL "$APP/Contents/Resources/LICENSE-MIT-ORIGINAL.txt"
+cp -R Resources/MoleOffline "$APP/Contents/Resources/MoleOffline"
 cp Vendor/MOLE_INTEGRATION.md "$APP/Contents/Resources/MOLE_INTEGRATION.md"
 cp Vendor/Mole/TRADEMARK.md "$APP/Contents/Resources/MOLE-TRADEMARK.md"
 printf 'APPL????' > "$APP/Contents/PkgInfo"
@@ -21,7 +22,13 @@ printf 'APPL????' > "$APP/Contents/PkgInfo"
 /usr/bin/codesign --force --sign - "$APP"
 /usr/bin/codesign --verify --strict "$APP"
 DEST=build/SibilClean.app
-if [[ -e "$DEST" ]]; then mv "$DEST" "build/SibilClean-previous-$(date +%Y%m%d%H%M%S).app"; fi
-mv "$APP" "$DEST"
+if [[ -e "$DEST" ]]; then
+    OLD="$STAGE/previous.app"
+    mv "$DEST" "$OLD"
+    if ! mv "$APP" "$DEST"; then mv "$OLD" "$DEST"; exit 1; fi
+    rm -rf -- "$OLD"
+else
+    mv "$APP" "$DEST"
+fi
 rmdir "$STAGE"
 echo "Built $DEST"

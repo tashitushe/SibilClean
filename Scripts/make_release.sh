@@ -6,6 +6,7 @@ VERSION=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' Resourc
 OUT="build/SibilClean-${VERSION}-macOS-universal.zip"
 [[ ! -e "$OUT" && ! -e "$OUT.sha256" ]] || { echo "Release output already exists" >&2; exit 1; }
 STAGE=$(mktemp -d 'build/.release.XXXXXX')
+trap 'rm -rf -- "$STAGE"' EXIT
 /usr/bin/ditto build/SibilClean.app "$STAGE/SibilClean.app"
 # Build the Intel slice independently from the exact same sources.
 /usr/bin/xcrun swiftc -O -swift-version 6 -target x86_64-apple-macos26.0 -sdk "$(/usr/bin/xcrun --show-sdk-path)" -parse-as-library Sources/SibilClean/*.swift -o "$STAGE/SibilClean-x86_64"

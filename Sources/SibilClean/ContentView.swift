@@ -3,7 +3,7 @@ import SwiftUI
 
 private enum Page: String, CaseIterable, Identifiable {
     case overview = "Overview", clean = "Smart Clean", apps = "Apps", disk = "Disk Analyzer"
-    case status = "System Status", developer = "Developer", history = "History", settings = "Settings"
+    case status = "System Status", developer = "Developer", tools = "Mole Tools", history = "History", settings = "Settings"
     var id: String { rawValue }
     var icon: String {
         switch self {
@@ -13,6 +13,7 @@ private enum Page: String, CaseIterable, Identifiable {
         case .disk: "chart.pie"
         case .status: "waveform.path.ecg"
         case .developer: "chevron.left.forwardslash.chevron.right"
+        case .tools: "wrench.and.screwdriver"
         case .history: "clock.arrow.circlepath"
         case .settings: "gearshape"
         }
@@ -61,6 +62,17 @@ struct ContentView: View {
     @State private var showAppReview = false
     @State private var appOutcome: CleanerOutcome?
 
+    @State private var toolBusy = false
+    @State private var toolMessage: String?
+    @State private var moleculeHealth: MoleHealth?
+    @State private var folderListing: DiskListing?
+    @State private var folderName = ""
+    @State private var slimApp: URL?
+    @State private var slimPlan: MoleOffline.SlimPreview?
+    @State private var optimizationItems: [CleanerCandidate] = []
+    @State private var optimizationSelection = Set<String>()
+    @State private var optimizationTitle = ""
+
     private var bytes: Int64 { candidates.reduce(0) { $0 + $1.bytes } }
     private var chosen: [CleanerCandidate] { candidates.filter { selected.contains($0.id) } }
     private var selectedBytes: Int64 { chosen.reduce(0) { $0 + $1.bytes } }
@@ -84,6 +96,7 @@ struct ContentView: View {
                         case .disk: diskPage
                         case .status: statusPage
                         case .developer: developerPage
+                        case .tools: toolsPage
                         case .history: historyPage
                         case .settings: settingsPage
                         }
@@ -622,6 +635,20 @@ struct ContentView: View {
                     }
                 }
             }
+            CleanCard {
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack { Text("Folder Analyzer").font(.title3.bold()); Spacer(); Button("Choose local folder…") { chooseFolder() }.buttonStyle(CleanButtonStyle(prominent: false)).disabled(toolBusy) }
+                    if toolBusy { ProgressView() }
+                    if !folderName.isEmpty { Text(folderName).font(.caption).foregroundStyle(Theme.textMuted) }
+                    if let listing = folderListing {
+                        if listing.incomplete { Text("Partial scan · unavailable, cloud or external paths skipped.").font(.caption).foregroundStyle(Theme.textMuted) }
+                        ForEach(listing.entries.prefix(100)) { item in
+                            HStack { Text(URL(fileURLWithPath: item.path).lastPathComponent).lineLimit(1); Spacer(); Text(ByteFormat.string(item.bytes)).monospacedDigit() }.font(.caption).foregroundStyle(Theme.textPrimary)
+                        }
+                    }
+                    if let toolMessage { Text(toolMessage).font(.caption).foregroundStyle(Theme.textMuted) }
+                }
+            }
             protectionBar
         }
     }
@@ -638,6 +665,201 @@ struct ContentView: View {
             }
         }
     }
+    private var toolsPage: some View {
+        Group {
+            heading("Mole Tools", "Local previews and reviewed tools from Mole V1.78.0. No network or administrator access.")
+            CleanCard {
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack {
+                        Label("Optimize & diagnose", systemImage: "gauge.with.dots.needle.67percent").font(.title3.bold())
+                        Spacer()
+                        Button("Run health check") { runHealth() }.buttonStyle(CleanButtonStyle()).disabled(toolBusy)
+                    }
+                    if let health = moleculeHealth {
+                        Text("Memory: \(health.memory_used_gb, specifier: "%.2f") / \(health.memory_total_gb, specifier: "%.2f") GiB · Uptime: \(health.uptime_days, specifier: "%.1f") days").foregroundStyle(Theme.textMuted)
+                        ForEach(health.optimizations) { action in
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(action.name).font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.textPrimary)
+                                Text(action.description).font(.system(size: 11)).foregroundStyle(Theme.textMuted)
+                                optimizeAction(action.action, title: action.name)
+                            }.padding(.vertical, 4)
+                        }
+                    }
+                }
+            }
+            if !optimizationTitle.isEmpty {
+                CleanCard {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text(optimizationTitle).font(.title3.bold())
+                        Text("Review exact local paths. Nothing is selected automatically; every move is recoverable in Trash.").font(.caption).foregroundStyle(Theme.textMuted)
+                        if optimizationItems.isEmpty { Text("No safe local candidates found.").font(.caption).foregroundStyle(Theme.textMuted) }
+                        ForEach(optimizationItems) { item in
+                            HStack {
+                                Toggle("Select \(item.path.lastPathComponent)", isOn: Binding(get: { optimizationSelection.contains(item.id) }, set: { enabled in if enabled { optimizationSelection.insert(item.id) } else { optimizationSelection.remove(item.id) } })).labelsHidden().toggleStyle(.checkbox)
+                                VStack(alignment: .leading) { Text(item.path.lastPathComponent); Text(item.path.path).font(.caption2).foregroundStyle(Theme.textMuted).textSelection(.enabled) }
+                                Spacer(); Text(ByteFormat.string(item.bytes)).font(.caption)
+                            }
+                        }
+                        Button("Review selected…") {
+                            reviewing = optimizationItems.filter { optimizationSelection.contains($0.id) }; showReview = true
+                        }.buttonStyle(CleanButtonStyle()).disabled(optimizationSelection.isEmpty || toolBusy || moving)
+                    }
+                }
+            }
+            CleanCard {
+                HStack {
+                    VStack(alignment: .leading, spacing: 4) { Text("Project Purge").font(.title3.bold()); Text("Choose a local project to preview rebuildable artifacts. Source and backups are protected.").font(.caption).foregroundStyle(Theme.textMuted) }
+                    Spacer()
+                    Button("Choose project…") { chooseProject() }.buttonStyle(CleanButtonStyle(prominent: false)).disabled(toolBusy || moving || scanning)
+                }
+            }
+            CleanCard {
+                HStack {
+                    VStack(alignment: .leading, spacing: 4) { Text("Installer cleanup").font(.title3.bold()); Text("Review local DMG, PKG, MPKG, ISO and XIP downloads.").font(.caption).foregroundStyle(Theme.textMuted) }
+                    Spacer()
+                    Button("Review installers") { page = .clean; expanded.insert(.installers); scan() }.buttonStyle(CleanButtonStyle(prominent: false)).disabled(toolBusy || moving || scanning)
+                }
+            }
+            CleanCard {
+                HStack {
+                    VStack(alignment: .leading, spacing: 4) { Text("Slim application preview").font(.title3.bold()); Text("Inspect eligible Intel slices across the whole bundle; optionally save a verified Apple Silicon copy. Originals stay untouched.").font(.caption).foregroundStyle(Theme.textMuted) }
+                    Spacer()
+                    Button("Choose app…") { chooseSlim() }.buttonStyle(CleanButtonStyle(prominent: false)).disabled(toolBusy)
+                    if slimApp != nil { Button("Save slim copy…") { saveSlimCopy() }.buttonStyle(CleanButtonStyle()).disabled(toolBusy) }
+                }
+            }
+            if toolBusy { ProgressView("Working locally…") }
+            if let toolMessage { CleanCard { Text(toolMessage).foregroundStyle(Theme.textMuted).textSelection(.enabled) } }
+            protectionBar
+        }
+    }
+    @ViewBuilder private func optimizeAction(_ action: String, title: String) -> some View {
+        switch action {
+        case "cache_refresh", "saved_state_cleanup", "fix_broken_configs":
+            Button("Preview local files…") { previewOptimization(action, title: title) }.buttonStyle(CleanButtonStyle(prominent: false)).disabled(toolBusy || moving)
+        case "prevent_network_dsstore":
+            HStack {
+                Button("Enable prevention…") { reviewPreferences(action) }.buttonStyle(CleanButtonStyle(prominent: false)).disabled(toolBusy)
+                Button("Restore defaults…") { reviewPreferences(action, restore: true) }.buttonStyle(CleanButtonStyle(prominent: false)).disabled(toolBusy)
+            }
+        case "legacy_overrides_audit":
+            Button("Review overrides…") { reviewPreferences(action) }.buttonStyle(CleanButtonStyle(prominent: false)).disabled(toolBusy)
+        case "disk_verify":
+            Button("Verify startup volume…") { reviewMaintenance(.diskVerify) }.buttonStyle(CleanButtonStyle(prominent: false)).disabled(toolBusy)
+        case "network_optimization":
+            Button("Flush local directory cache…") { reviewMaintenance(.dnsCache) }.buttonStyle(CleanButtonStyle(prominent: false)).disabled(toolBusy)
+            Text("No DNS lookup or administrator-only mDNSResponder signal.").font(.caption2).foregroundStyle(Theme.textMuted)
+        case "launch_agents_cleanup":
+            Button("Audit local LaunchAgents") { auditLaunchAgents() }.buttonStyle(CleanButtonStyle(prominent: false)).disabled(toolBusy)
+        case "periodic_maintenance":
+            Text("Periodic scripts are unavailable on macOS 26+.").font(.caption).foregroundStyle(Theme.textMuted)
+        case "network_stack_optimize":
+            Text("Unavailable: flushing routes/ARP can disrupt active connections and requires administrator access.").font(.caption).foregroundStyle(Theme.textMuted)
+        case "disk_permissions_repair", "spotlight_index_optimize", "spotlight_orphan_rules_cleanup":
+            Text("Unavailable: privileged system changes require a signed, separately authorized helper; this build does not install one.").font(.caption).foregroundStyle(Theme.textMuted)
+        case "quarantine_cleanup":
+            Text("Unavailable: download security records are preserved.").font(.caption).foregroundStyle(Theme.textMuted)
+        case "sqlite_vacuum", "notification_cleanup", "coreduet_cleanup", "shared_file_list_repair":
+            Text("Unavailable: modifying active private OS databases can lose user data or alter synced state.").font(.caption).foregroundStyle(Theme.textMuted)
+        case "login_items_audit":
+            Button("Inspect local login registrations…") { reviewMaintenance(.loginAudit) }.buttonStyle(CleanButtonStyle(prominent: false)).disabled(toolBusy)
+            Text("Read-only output; does not unload or modify registrations.").font(.caption2).foregroundStyle(Theme.textMuted)
+        default: Text("Unavailable on this build.").font(.caption).foregroundStyle(Theme.textMuted)
+        }
+    }
+    private func previewOptimization(_ action: String, title: String) {
+        toolBusy = true; optimizationTitle = title; optimizationItems = []; optimizationSelection = []
+        Task { optimizationItems = await Task.detached(priority: .utility) { CleanerEngine.scanOptimization(action) }.value; toolBusy = false }
+    }
+    private func reviewPreferences(_ action: String, restore: Bool = false) {
+        let plan = LocalMaintenance.preview(action, restore: restore)
+        toolMessage = nil
+        guard !plan.isEmpty else { toolMessage = "No matching preference changes needed."; return }
+        let alert = NSAlert(); alert.messageText = "Review local preference changes"
+        alert.informativeText = plan.map { "\($0.key): \($0.current.rawValue) → \($0.desired == .absent ? "macOS default" : $0.desired.rawValue)" }.joined(separator: "\n") + "\n\nOnly these keys change. No app is restarted. Finder may apply changes next launch."
+        alert.addButton(withTitle: "Apply changes"); alert.addButton(withTitle: "Cancel")
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        let failed = LocalMaintenance.apply(plan)
+        toolMessage = failed.isEmpty ? "Local preferences updated and verified." : "Some keys could not be changed: " + failed.joined(separator: ", ")
+    }
+    private func reviewMaintenance(_ action: LocalMaintenance.Action) {
+        let alert = NSAlert(); alert.messageText = action == .diskVerify ? "Verify startup volume" : action == .loginAudit ? "Inspect local login registrations" : "Flush local directory cache"
+        alert.informativeText = action == .diskVerify ? "Read-only verification of the mounted startup filesystem. macOS may reject the request or require its own authorization. No repairs are made. This can take several minutes." : action == .loginAudit ? "Read-only local background and login registrations. The report stays in this window; no data is sent and no registrations are changed." : "Flush the local directory cache without DNS lookup or root access. Active lookups may use a fresh cache later. The administrator-only mDNSResponder signal is not sent."
+        alert.addButton(withTitle: "Run local command"); alert.addButton(withTitle: "Cancel")
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        toolBusy = true; toolMessage = nil
+        Task { let result = await Task.detached(priority: .utility) { Result { try LocalMaintenance.execute(action) } }.value
+            switch result { case .success(let output): toolMessage = output; case .failure(let e): toolMessage = "Operation did not complete: " + e.localizedDescription }
+            toolBusy = false
+        }
+    }
+    private func auditLaunchAgents() {
+        toolBusy = true; toolMessage = nil
+        Task { let result = await Task.detached(priority: .utility) { LocalMaintenance.launchAgentAudit() }.value
+            toolMessage = result.isEmpty ? "No missing local LaunchAgent programs found in readable entries." : result.map { "\($0.name): \($0.detail)" }.joined(separator: "\n")
+            toolBusy = false
+        }
+    }
+
+    private func runHealth() {
+        toolBusy = true; toolMessage = nil
+        Task { let result = await Task.detached(priority: .utility) { Result { try MoleOffline.health() } }.value
+            switch result { case .success(let health): moleculeHealth = health; case .failure(let e): toolMessage = e.localizedDescription }
+            toolBusy = false
+        }
+    }
+    private func chooseProject() {
+        let panel = NSOpenPanel(); panel.canChooseDirectories = true; panel.canChooseFiles = false; panel.allowsMultipleSelection = false
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        toolBusy = true; toolMessage = nil
+        Task { let result = await Task.detached(priority: .utility) { Result { try CleanerEngine.scanProject(url) } }.value
+            switch result {
+            case .success(let items):
+                candidates.removeAll { item in items.contains { $0.path == item.path } }; candidates += items
+                selected.removeAll(); expanded.insert(.developer); page = .developer
+                if items.isEmpty { toolMessage = "No safe, rebuildable artifacts found for that project."; page = .tools }
+            case .failure(let e): toolMessage = e.localizedDescription
+            }
+            toolBusy = false
+        }
+    }
+    private func chooseSlim() {
+        let panel = NSOpenPanel(); panel.canChooseFiles = true; panel.canChooseDirectories = false; panel.allowsMultipleSelection = false
+        guard panel.runModal() == .OK, let url = panel.url, url.pathExtension.lowercased() == "app", MoleOffline.local(url) else { return }
+        toolBusy = true; toolMessage = nil; slimApp = nil; slimPlan = nil
+        Task { let result = await Task.detached(priority: .utility) { Result { try MoleOffline.slimPreview(url) } }.value
+            switch result { case .success(let plan):
+                toolMessage = "\(url.lastPathComponent): \(ByteFormat.string(plan.bytes)) of Intel code across \(plan.slices.count) eligible binaries.\n" + plan.slices.prefix(40).map { $0.relative }.joined(separator: "\n")
+                if plan.bytes > 0 { slimApp = url; slimPlan = plan }
+            case .failure(let e): toolMessage = e.localizedDescription }
+            toolBusy = false
+        }
+    }
+    private func saveSlimCopy() {
+        guard let app = slimApp, let reviewed = slimPlan else { return }
+        let panel = NSSavePanel(); panel.nameFieldStringValue = app.deletingPathExtension().lastPathComponent + "-AppleSilicon.app"
+        panel.message = "A separate local copy will be processed. Originals are never modified. The copy must retain its original Developer ID signature."
+        guard panel.runModal() == .OK, let destination = panel.url else { return }
+        // Save panel is the explicit authorization for the one named new file.
+        guard !FileManager.default.fileExists(atPath: destination.path) else { toolMessage = "Choose an unused filename; no existing app will be replaced."; return }
+        toolBusy = true; toolMessage = nil
+        Task { let result = await Task.detached(priority: .utility) { Result { try MoleOffline.slimCopy(app, destination: destination, reviewed: reviewed) } }.value
+            switch result { case .success: toolMessage = "Verified copy saved at \(destination.path). Original unchanged."
+            case .failure(let e): toolMessage = "No copy published. Original unchanged. \(e.localizedDescription)" }
+            toolBusy = false
+        }
+    }
+
+    private func chooseFolder() {
+        let panel = NSOpenPanel(); panel.canChooseDirectories = true; panel.canChooseFiles = false; panel.allowsMultipleSelection = false
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        toolBusy = true; folderListing = nil; folderName = url.path; toolMessage = nil
+        Task { let result = await Task.detached(priority: .utility) { Result { try MoleOffline.folder(url) } }.value
+            switch result { case .success(let listing): folderListing = listing; case .failure(let e): toolMessage = e.localizedDescription }
+            toolBusy = false
+        }
+    }
+
     private var historyPage: some View {
         Group {
             heading("History", "Local records of reviewed cleanup actions.")
@@ -758,6 +980,7 @@ struct ContentView: View {
         Task {
             let result = await Task.detached(priority: .userInitiated) { CleanerEngine.trash(frozenPlan) }.value
             outcome = result
+            if page == .tools { toolMessage = "Moved \(result.movedCount) selected items to Trash. \(result.failures.count) skipped/failed."; optimizationItems = []; optimizationSelection = [] }
             recordCleanup(result)
             moving = false
             showReview = false

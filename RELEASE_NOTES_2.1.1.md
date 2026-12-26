@@ -1,0 +1,11 @@
+# SibilClean 2.1.1
+
+Builds on 2.1.0 with additional opt-in local maintenance and full eligible-binary Slim preview/copy. Original interface, icon, Light/Dark appearance and verified GitHub updater preserved.
+
+- Optimize: exact reviewed Quick Look/icon caches, closed third-party saved state older than 30 days, and genuinely malformed third-party preference files; selected items move to Trash only. Apple's preferences, active apps and sensitive files are excluded.
+- Finder .DS_Store prevention and reset, plus restore unsafe legacy App Nap/disk-image verification overrides. Each exact preference key previewed, confirmed, revalidated and verified; no automatic app restart.
+- Fixed local startup volume verification (`diskutil verifyVolume /`), local directory-cache flush (`dscacheutil -flushcache`, no DNS lookup or daemon signal) and read-only local login registration audit (`sfltool dumpbtm`). Per-task confirmation, no generic shell, sudo or password capture; blocked by OS/sandbox if unavailable. LaunchAgent audit reports missing local programs without unloading them.
+- Slim: actual upstream Mach-O parser inventories all eligible binaries (including nested frameworks), previews exact paths and byte estimate, saves a separate copy only. Internal links are preserved, external links refused; every changed copy must still verify as the same original Developer ID and signing team. No in-place modification, re-signing or security bypass.
+- Offline child execution remains network-denied and allowlisted. No external package manager, updater or telemetry. Explicit SibilClean GitHub updater is the sole network feature.
+
+Limitations: advanced privileged route, permission or Spotlight changes require a properly signed and separately authorized helper; macOS 26+ no longer provides periodic scripts. Private live OS databases, Gatekeeper records, and synced user content are preserved. No upstream Go TUI dependency bundles; native storage/metrics UI. Actual fixed macOS commands were tested with injected mocks, not executed on user's machine. Multi-binary Slim synthetic fixtures pass; real signed third-party-app compatibility unverified and failures publish no copy. Universal ZIP is ad-hoc signed, not notarized.

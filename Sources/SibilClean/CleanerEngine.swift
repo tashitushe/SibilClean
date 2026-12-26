@@ -103,7 +103,7 @@ enum CleanerEngine {
         let owner: String?
         let process: String?
         let kind: Kind
-        enum Kind: Sendable { case children, oldLogs, installers }
+        enum Kind: Sendable { case children, oldLogs, installers, oldState, brokenPreference }
     }
 
     private static let rules: [Rule] = [
@@ -125,6 +125,35 @@ enum CleanerEngine {
         .init(path: "Library/Developer/Xcode/DerivedData", category: .developer, owner: "com.apple.dt.Xcode", process: "Xcode", kind: .children),
         .init(path: "Downloads", category: .installers, owner: nil, process: nil, kind: .installers)
     ]
+
+    // Explicit, per-task maintenance preview; excluded from automatic scans.
+    private static let optimizationRules: [Rule] = [
+        .init(path: "Library/Caches/com.apple.iconservices.store", category: .appCaches, owner: nil, process: "iconservicesagent", kind: .children),
+        .init(path: "Library/Caches/com.apple.iconservices", category: .appCaches, owner: nil, process: "iconservicesagent", kind: .children),
+        .init(path: "Library/Saved Application State", category: .appCaches, owner: nil, process: nil, kind: .oldState),
+        .init(path: "Library/Preferences", category: .appCaches, owner: nil, process: nil, kind: .brokenPreference)
+    ]
+    private static func closedThirdParty(_ bundle: String) -> Bool {
+        guard bundle.range(of: #"^[a-zA-Z0-9][a-zA-Z0-9.-]{2,150}$"#, options: .regularExpression) != nil,
+              !bundle.lowercased().hasPrefix("com.apple."), !protectedName(bundle),
+              bundle != Bundle.main.bundleIdentifier else { return false }
+        return NSRunningApplication.runningApplications(withBundleIdentifier: bundle).isEmpty
+    }
+    static func scanOptimization(_ action: String, boundary: URL? = nil) -> [CleanerCandidate] {
+        let base = boundary ?? home
+        let chosen: [Rule]
+        switch action {
+        case "cache_refresh": chosen = rules.filter { $0.path.contains("Quick Look") || $0.path.contains("QuickLook") } + optimizationRules.filter { $0.path.contains("iconservices") }
+        case "saved_state_cleanup": chosen = optimizationRules.filter { $0.kind == .oldState }
+        case "fix_broken_configs": chosen = optimizationRules.filter { $0.kind == .brokenPreference }
+        default: return []
+        }
+        return chosen.filter { processAbsent($0) }.flatMap { rule -> [CleanerCandidate] in
+            let root = base.appendingPathComponent(rule.path)
+            guard let state = safePath(root, in: base), fileType(state) == UInt16(S_IFDIR) else { return [] }
+            return children(root).compactMap { candidate($0, rule: rule, home: base) }
+        }.sorted { $0.bytes > $1.bytes }
+    }
 
     private static func metadata(_ url: URL) -> stat? {
         var info = stat()
@@ -149,7 +178,7 @@ enum CleanerEngine {
         var item: stat?
         while p.path != boundary.path {
             guard let info = metadata(p), info.st_uid == geteuid(), info.st_dev == baseInfo.st_dev,
-                  info.st_mode & 0o022 == 0,
+                  info.st_mode & 0o022 == 0, info.st_flags & 0x40000000 == 0,
                   fileType(info) == UInt16(S_IFDIR) || fileType(info) == UInt16(S_IFREG),
                   fileType(info) != UInt16(S_IFREG) || info.st_nlink == 1 else { return nil }
             if item == nil { item = info }
@@ -201,7 +230,7 @@ enum CleanerEngine {
             count += 1
             if count > maxEntries || protectedName(entry.lastPathComponent) { return nil }
             guard let state = metadata(entry), state.st_dev == info.st_dev,
-                  state.st_uid == geteuid(), state.st_mode & 0o022 == 0,
+                  state.st_uid == geteuid(), state.st_mode & 0o022 == 0, state.st_flags & 0x40000000 == 0,
                   within(entry, url),
                   fileType(state) == UInt16(S_IFDIR) || fileType(state) == UInt16(S_IFREG),
                   fileType(state) != UInt16(S_IFREG) || state.st_nlink == 1 else { return nil }
@@ -225,9 +254,17 @@ enum CleanerEngine {
             return fileType(info) == UInt16(S_IFREG)
                 && ["log", "ips", "crash", "diag", "spin", "hang", "panic"].contains(url.pathExtension.lowercased())
                 && Date().timeIntervalSince1970 - Double(info.st_mtimespec.tv_sec) >= minimumLogAge
+        case .oldState:
+            return fileType(info) == UInt16(S_IFDIR) && url.pathExtension == "savedState" &&
+                Date().timeIntervalSince1970 - Double(info.st_mtimespec.tv_sec) > 30 * 86400 && closedThirdParty(url.deletingPathExtension().lastPathComponent)
+        case .brokenPreference:
+            guard fileType(info) == UInt16(S_IFREG), url.pathExtension == "plist", info.st_size > 0, info.st_size <= 2_000_000,
+                  closedThirdParty(url.deletingPathExtension().lastPathComponent), let data = try? Data(contentsOf: url) else { return false }
+            return (try? PropertyListSerialization.propertyList(from: data, options: [], format: nil)) == nil
         case .installers:
             return fileType(info) == UInt16(S_IFREG)
-                && ["dmg", "pkg", "mpkg"].contains(url.pathExtension.lowercased())
+                && ["dmg", "pkg", "mpkg", "iso", "xip"].contains(url.pathExtension.lowercased())
+                && ((try? MoleOffline.run("installer", path: url))?.isEmpty == false)
         }
     }
 
@@ -251,6 +288,35 @@ enum CleanerEngine {
         return result.sorted { $0.bytes > $1.bytes }
     }
 
+    // Explicit user-selected project root only. The canonical Mole catalog is
+    // intersected with rebuildable, conservative marker-specific targets.
+    private static let projectRules: [String: Set<String>] = [
+        "package.json": ["node_modules", ".next", ".nuxt", ".turbo", ".parcel-cache", ".svelte-kit", ".astro"],
+        "Cargo.toml": ["target"],
+        "pyproject.toml": [".pytest_cache", ".mypy_cache", ".ruff_cache", "__pycache__"],
+        "requirements.txt": [".pytest_cache", ".mypy_cache", ".ruff_cache", "__pycache__"],
+        "build.gradle": [".gradle"],
+        "Package.swift": []
+    ]
+    private static func projectRule(_ artifact: URL, home boundary: URL, catalog: Set<String>) -> Rule? {
+        let project = artifact.deletingLastPathComponent()
+        guard MoleOffline.local(project), safePath(project, in: boundary) != nil,
+              project.path != boundary.path,
+              !project.path.dropFirst(boundary.path.count).split(separator: "/").contains(where: { $0.hasPrefix(".") || protectedName(String($0)) }),
+              catalog.contains(artifact.lastPathComponent), MoleOffline.projectArtifactUntracked(artifact, within: boundary),
+              projectRules.contains(where: { marker, targets in targets.contains(artifact.lastPathComponent) && safePath(project.appendingPathComponent(marker), in: boundary).map { fileType($0) == UInt16(S_IFREG) } == true }) else { return nil }
+        return Rule(path: String(project.path.dropFirst(boundary.path.count + 1)), category: .developer, owner: nil, process: nil, kind: .children)
+    }
+    static func scanProject(_ project: URL, resourceRoot: URL? = nil) throws -> [CleanerCandidate] {
+        let catalog = try MoleOffline.purgeTargets(resourceRoot: resourceRoot), boundary = home
+        guard MoleOffline.local(project), safePath(project, in: boundary) != nil else { throw MoleOffline.Failure.rejected }
+        return ((try? fm.contentsOfDirectory(at: project, includingPropertiesForKeys: nil)) ?? []).compactMap { artifact in
+            guard let rule = projectRule(artifact, home: boundary, catalog: catalog),
+                  let st = safePath(artifact, in: boundary), fileType(st) == UInt16(S_IFDIR) else { return nil }
+            return candidate(artifact, rule: rule, home: boundary)
+        }.sorted { $0.bytes > $1.bytes }
+    }
+
     static func trash(_ candidates: [CleanerCandidate]) -> CleanerOutcome {
         var count = 0, bytes: Int64 = 0
         var failures: [String] = []
@@ -258,9 +324,9 @@ enum CleanerEngine {
         let boundary = home
         for old in candidates where seen.insert(old.path.path).inserted {
             // Recompute rule, identity and bytes, and reject changed selections.
-            guard let rule = rules.first(where: {
+            guard let rule = (rules + optimizationRules).first(where: {
                 old.path.deletingLastPathComponent().path == boundary.appendingPathComponent($0.path).path && old.category == $0.category
-            }), processAbsent(rule),
+            }) ?? (old.category == .developer ? projectRule(old.path, home: boundary, catalog: (try? MoleOffline.purgeTargets()) ?? []) : nil), processAbsent(rule),
             let now = candidate(old.path, rule: rule, home: boundary),
             now.id == old.id, now.identity == old.identity, now.bytes == old.bytes,
             let recheck = safePath(old.path, in: boundary), FileIdentity(recheck) == old.identity else {

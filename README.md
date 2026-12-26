@@ -9,6 +9,15 @@ A native, local-first macOS maintenance utility with a light/dark SwiftUI dashbo
 - Project roots, credentials, Keychains, archives, provisioning profiles, backup disks and sensitive application data are excluded. No administrator access is requested by the cleanup engine.
 - Check for Updates performs an explicit, in-app version check against the official [SibilClean GitHub releases](https://github.com/tashitushe/SibilClean/releases/latest). The app downloads only verified releases from this repository and confirms asset size and SHA-256. Ad-hoc ZIP builds are revealed in Finder; only a properly signed/notarized, validated installer package may be opened in macOS Installer. There is no background updater or silent replacement.
 
+## Local tools (2.1.1)
+
+- Smart Clean and app removal: explicitly selected user-owned files, with identity and path revalidation and Finder Trash recovery.
+- Mole Tools: live upstream health diagnostics, selected Quick Look/icon caches, old app state and malformed third-party preferences, reversible Finder preferences, legacy override repair, local disk verification, local directory-cache flush, and login/LaunchAgent audit. Project artifact selection, installers, and full eligible Mach-O bundle preview / optional signature-verified new copy. No generic sudo or in-place thinning.
+- Disk Analyzer: select a local folder to inspect allocated bytes, skips links and cloud/remote paths, and reports incomplete scans.
+- Network is denied for bundled Mole child processes, including local sockets; executable and write permissions are restricted. No automatic upstream updater, installer, package manager or external support link.
+
+This is not full upstream command parity. Advanced root/system-mutating optimization tasks remain unavailable. Local startup disk verification, directory-cache flush (no name lookup or mDNSResponder signal), and read-only login audit use exact fixed macOS arguments after separate confirmation, no root helper or password collection. If macOS denies the action it reports failure. No package manager or destructive script commands execute. The only network feature is the explicit SibilClean GitHub update check/download.
+
 ## Requirements
 
 - macOS 26 (Tahoe) or later
